@@ -20,17 +20,27 @@ const accountKey = 'wallhaven.account';
 
 class WallApi {
   static DateTime retryAt = DateTime(2000);
-  static Uri search(String query, String sort, String ratio, int page) =>
-      Uri.https('wallhaven.cc', '/api/v1/search', {
-        'purity': '100',
-        'sorting': sort,
-        'page': '$page',
-        if (query.trim().isNotEmpty) 'q': query.trim(),
-        if (ratio.isNotEmpty) 'ratios': ratio,
-      });
-  static bool valid(Json item) {
+  static Uri search(
+    String query,
+    String sort,
+    String ratio,
+    int page, {
+    int categories = 7,
+    String topRange = '1M',
+    int purity = 4,
+  }) => Uri.https('wallhaven.cc', '/api/v1/search', {
+    'categories': categories.toRadixString(2).padLeft(3, '0'),
+    'purity': purity.toRadixString(2).padLeft(3, '0'),
+    'sorting': sort,
+    if (sort == 'toplist') 'topRange': topRange,
+    'page': '$page',
+    if (query.trim().isNotEmpty) 'q': query.trim(),
+    if (ratio.isNotEmpty) 'ratios': ratio,
+  });
+  static bool valid(Json item, {int purity = 4}) {
     final id = item['id'];
-    if (item['purity'] != 'sfw' ||
+    final bit = const {'sfw': 4, 'sketchy': 2, 'nsfw': 1}[item['purity']] ?? 0;
+    if ((bit & purity) == 0 ||
         id is! String ||
         !RegExp(r'^[a-z0-9]{6}$').hasMatch(id)) {
       return false;
@@ -99,6 +109,9 @@ class WallGallery extends StatefulWidget {
 class _GalleryState extends State<WallGallery> {
   final query = TextEditingController();
   String sort = 'hot', ratio = '', error = '', mode = '发现', term = '';
+  int categories = 7;
+  String topRange = '1M';
+  int purity = 4;
   int page = 0, last = 1, serial = 0;
   bool busy = false;
   List<Json> items = [];
@@ -118,6 +131,7 @@ class _GalleryState extends State<WallGallery> {
   Future<void> load({bool more = false}) async {
     if (more && busy) return;
     final token = ++serial;
+    final selected = purity;
     final next = more ? page + 1 : 1;
     setState(() {
       busy = true;
@@ -137,7 +151,7 @@ class _GalleryState extends State<WallGallery> {
           if (!f.path.endsWith('.json')) continue;
           try {
             final item = jsonDecode(await File(f.path).readAsString()) as Json;
-            if (WallApi.valid(item) &&
+            if (WallApi.valid(item, purity: selected) &&
                 File('${dir.path}/${filename(item)}').existsSync()) {
               item['local'] = '${dir.path}/${filename(item)}';
               result.add(item);
@@ -146,7 +160,20 @@ class _GalleryState extends State<WallGallery> {
         }
       } else {
         String? key;
-        Uri uri = WallApi.search(term, sort, ratio, next);
+        Uri uri = WallApi.search(
+          term,
+          sort,
+          ratio,
+          next,
+          categories: categories,
+          topRange: topRange,
+          purity: selected,
+        );
+        if (mode == '发现' && selected.isOdd) {
+          final value = await vault.read(key: accountKey);
+          if (value == null) throw 'NSFW 需要有效的 API Key，请点右上角绑定账号';
+          key = jsonDecode(value)['key'];
+        }
         if (mode == '收藏') {
           final value = await vault.read(key: accountKey);
           if (value == null) throw '连接我的 Wallhaven 后即可查看收藏';
@@ -157,13 +184,18 @@ class _GalleryState extends State<WallGallery> {
             collection == null
                 ? '/api/v1/collections'
                 : '/api/v1/collections/${account["user"]}/$collection',
-            {'page': '$next', 'purity': '100'},
+            {
+              'page': '$next',
+              'purity': selected.toRadixString(2).padLeft(3, '0'),
+            },
           );
         }
         final data = await WallApi.get(uri, key);
         result = (data['data'] as List).cast<Json>();
         if (mode != '收藏' || collection != null) {
-          result = result.where(WallApi.valid).toList();
+          result = result
+              .where((item) => WallApi.valid(item, purity: selected))
+              .toList();
         }
         count = data['meta']?['last_page'] ?? 1;
       }
@@ -213,7 +245,7 @@ class _GalleryState extends State<WallGallery> {
                   autocorrect: false,
                   decoration: const InputDecoration(labelText: 'API Key'),
                 ),
-                const Text('仅用于读取收藏，密钥保存在本机安全存储中。'),
+                const Text('用于读取收藏和请求 NSFW 内容，密钥保存在本机安全存储中。'),
                 Text(feedback),
               ],
             ),
@@ -228,6 +260,7 @@ class _GalleryState extends State<WallGallery> {
                   ? null
                   : () async {
                       await vault.delete(key: accountKey);
+                      purity = 4;
                       if (ctx.mounted) Navigator.pop(ctx, true);
                     },
               child: const Text('解绑'),
@@ -272,7 +305,6 @@ class _GalleryState extends State<WallGallery> {
     );
     secret.clear();
     if (changed == true && mounted) {
-      mode = '收藏';
       collection = null;
       load();
     }
@@ -309,6 +341,27 @@ class _GalleryState extends State<WallGallery> {
                 ),
             ],
           ),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final (label, bit) in const [
+                ('SFW', 4),
+                ('Sketchy', 2),
+                ('NSFW', 1),
+              ])
+                FilterChip(
+                  label: Text(label),
+                  selected: (purity & bit) != 0,
+                  onSelected: (_) {
+                    final next = purity ^ bit;
+                    purity = next == 0 ? 4 : next;
+                    FocusScope.of(context).unfocus();
+                    if (mode == '发现') term = query.text;
+                    load();
+                  },
+                ),
+            ],
+          ),
           if (mode == '发现') ...[
             const SizedBox(height: 12),
             TextField(
@@ -330,6 +383,39 @@ class _GalleryState extends State<WallGallery> {
                 ),
               ),
             ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (label, bit) in const [
+                    ('全部', 7),
+                    ('综合', 4),
+                    ('动漫', 2),
+                    ('人物', 1),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: Text(label),
+                        showCheckmark: false,
+                        selected: categories == 7
+                            ? bit == 7
+                            : (categories & bit) != 0,
+                        onSelected: (_) {
+                          final next = bit == 7 || categories == 7
+                              ? bit
+                              : categories ^ bit;
+                          categories = next == 0 ? 7 : next;
+                          FocusScope.of(context).unfocus();
+                          term = query.text;
+                          load();
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
             Row(
               children: [
                 DropdownButton(
@@ -337,6 +423,10 @@ class _GalleryState extends State<WallGallery> {
                   items: const [
                     DropdownMenuItem(value: 'hot', child: Text('热门')),
                     DropdownMenuItem(value: 'date_added', child: Text('最新')),
+                    DropdownMenuItem(
+                      value: 'toplist',
+                      child: Text('Toplist 榜单'),
+                    ),
                   ],
                   onChanged: (v) {
                     sort = v!;
@@ -359,6 +449,31 @@ class _GalleryState extends State<WallGallery> {
                 ),
               ],
             ),
+            if (sort == 'toplist')
+              DropdownButton<String>(
+                isExpanded: true,
+                value: topRange,
+                items: [
+                  for (final (code, label) in const [
+                    ('1d', '1 天'),
+                    ('3d', '3 天'),
+                    ('1w', '1 周'),
+                    ('1M', '1 个月'),
+                    ('3M', '3 个月'),
+                    ('6M', '6 个月'),
+                    ('1y', '1 年'),
+                  ])
+                    DropdownMenuItem(
+                      value: code,
+                      child: Text('榜单周期 · 近$label'),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null || value == topRange) return;
+                  topRange = value;
+                  load();
+                },
+              ),
           ],
           if (mode == '收藏')
             TextButton(
@@ -473,6 +588,66 @@ class _DetailState extends ConsumerState<WallDetail> {
   double progress = 0;
   String status = '';
   late String? local = widget.item['local'];
+  late bool original = local != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (local == null) checkCache();
+  }
+
+  Future<void> checkCache() async {
+    try {
+      final file = File('${(await folder()).path}/${filename(widget.item)}');
+      if (await file.exists() &&
+          await file.length() == widget.item['file_size'] &&
+          mounted &&
+          client == null &&
+          local == null) {
+        setState(() {
+          local = file.path;
+          original = true;
+        });
+      }
+    } on Exception {
+      // The online preview remains available if local storage is unavailable.
+    }
+  }
+
+  Widget picture() {
+    Widget failed(BuildContext context, Object error, StackTrace? stack) =>
+        const Center(child: Text('图片加载失败，请重试'));
+    if (local == null) {
+      return Image.network(
+        widget.item['thumbs']['large'],
+        fit: BoxFit.contain,
+        errorBuilder: failed,
+      );
+    }
+    return Image.file(
+      File(local!),
+      cacheWidth: original ? null : 500,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: failed,
+    );
+  }
+
+  void fullscreen() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(title: Text(original ? '原图' : '省流预览')),
+          body: SizedBox.expand(
+            child: InteractiveViewer(maxScale: 10, child: picture()),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     client?.close(force: true);
@@ -527,7 +702,12 @@ class _DetailState extends ConsumerState<WallDetail> {
         temp = null;
       }
       await File('${target.path}.json').writeAsString(jsonEncode(item));
-      if (mounted) setState(() => local = target.path);
+      if (mounted) {
+        setState(() {
+          local = target.path;
+          original = true;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() => status = client == null ? '已取消下载' : '下载失败，请检查网络后重试');
@@ -552,18 +732,45 @@ class _DetailState extends ConsumerState<WallDetail> {
               borderRadius: BorderRadius.circular(10),
               child: SizedBox(
                 height: 310,
-                child: local == null
-                    ? thumbnail(item)
-                    : Image.file(
-                        File(local!),
-                        cacheWidth: 900,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Icon(Icons.broken_image),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: fullscreen,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      picture(),
+                      Align(
+                        alignment: Alignment.bottomRight,
+                        child: IconButton.filledTonal(
+                          tooltip: '全屏查看',
+                          onPressed: fullscreen,
+                          icon: const Icon(Icons.fullscreen),
+                        ),
                       ),
+                    ],
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 18),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('省流')),
+                ButtonSegment(value: true, label: Text('原图')),
+              ],
+              selected: {original},
+              onSelectionChanged: client != null
+                  ? null
+                  : (values) {
+                      if (values.single && local == null) {
+                        download();
+                      } else {
+                        setState(() => original = values.single);
+                      }
+                    },
+            ),
+            const SizedBox(height: 8),
+            Text(local == null ? '切换原图会下载到本机，点图片可全屏放大。' : '点图片可全屏查看，双指缩放。'),
             Text(
               '${item["resolution"]}  ·  ${(item["file_size"] / 1048576).toStringAsFixed(1)} MB',
             ),

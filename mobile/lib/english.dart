@@ -749,170 +749,177 @@ class _WordsScreenState extends ConsumerState<WordsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('单词本')),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        const Eyebrow('A WORD TO TAKE WITH YOU'),
-        const SizedBox(height: 24),
-        if (queue != null && index < queue!.length) ...[
-          Text('${index + 1} / ${queue!.length}'),
-          const SizedBox(height: 32),
-          Text(
-            queue![index].word,
-            style: Theme.of(context).textTheme.displayLarge,
-          ),
-          const SizedBox(height: 16),
-          IconButton(
-            tooltip: '播放词音',
-            onPressed: () async {
-              await player.setAsset('assets/lesson/${queue![index].word}.wav');
-              await player.play();
-            },
-            icon: const Icon(Icons.volume_up_outlined),
-          ),
-          ref
-              .watch(lessonProvider)
-              .when(
-                data: (lesson) {
-                  final sentence = lesson.sentences.firstWhere(
-                    (s) => s.id == queue![index].sentenceId,
-                  );
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        sentence.en,
-                        style: const TextStyle(
-                          fontFamily: 'SourceSerif4',
-                          fontSize: 22,
-                          height: 1.5,
-                        ),
-                      ),
-                      if (revealed) ...[
-                        const SizedBox(height: 24),
+    body: WallpaperSurface(
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const Eyebrow('A WORD TO TAKE WITH YOU'),
+          const SizedBox(height: 24),
+          if (queue != null && index < queue!.length) ...[
+            Text('${index + 1} / ${queue!.length}'),
+            const SizedBox(height: 32),
+            Text(
+              queue![index].word,
+              style: Theme.of(context).textTheme.displayLarge,
+            ),
+            const SizedBox(height: 16),
+            IconButton(
+              tooltip: '播放词音',
+              onPressed: () async {
+                await player.setAsset(
+                  'assets/lesson/${queue![index].word}.wav',
+                );
+                await player.play();
+              },
+              icon: const Icon(Icons.volume_up_outlined),
+            ),
+            ref
+                .watch(lessonProvider)
+                .when(
+                  data: (lesson) {
+                    final sentence = lesson.sentences.firstWhere(
+                      (s) => s.id == queue![index].sentenceId,
+                    );
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          queue![index].meaning,
-                          style: Theme.of(context).textTheme.headlineSmall,
+                          sentence.en,
+                          style: const TextStyle(
+                            fontFamily: 'SourceSerif4',
+                            fontSize: 22,
+                            height: 1.5,
+                          ),
                         ),
-                        const SizedBox(height: 12),
-                        Text(sentence.zh),
+                        if (revealed) ...[
+                          const SizedBox(height: 24),
+                          Text(
+                            queue![index].meaning,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(sentence.zh),
+                        ],
                       ],
-                    ],
-                  );
-                },
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const SizedBox.shrink(),
-              ),
-          const SizedBox(height: 32),
-          if (!revealed)
-            FilledButton(
-              onPressed: () => setState(() => revealed = true),
-              child: const Text('查看释义'),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: List.generate(
-                4,
-                (rating) => OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          setState(() => busy = true);
-                          await guarded(context, () async {
-                            final due = await ref
-                                .read(repositoryProvider)
-                                .review(eventId, queue![index], rating);
-                            ref.invalidate(wordsProvider);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '下次复习：${shortDate(due)} ${due.hour}:${due.minute.toString().padLeft(2, '0')}',
+                    );
+                  },
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, _) => const SizedBox.shrink(),
+                ),
+            const SizedBox(height: 32),
+            if (!revealed)
+              FilledButton(
+                onPressed: () => setState(() => revealed = true),
+                child: const Text('查看释义'),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: List.generate(
+                  4,
+                  (rating) => OutlinedButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            setState(() => busy = true);
+                            await guarded(context, () async {
+                              final due = await ref
+                                  .read(repositoryProvider)
+                                  .review(eventId, queue![index], rating);
+                              ref.invalidate(wordsProvider);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      '下次复习：${shortDate(due)} ${due.hour}:${due.minute.toString().padLeft(2, '0')}',
+                                    ),
                                   ),
-                                ),
-                              );
-                              setState(() {
-                                index++;
-                                revealed = false;
-                                eventId = LocalRepository.uuid.v4();
-                              });
-                            }
-                          });
-                          if (mounted) setState(() => busy = false);
-                        },
-                  child: Text(['忘了', '有点难', '记住了', '很轻松'][rating]),
+                                );
+                                setState(() {
+                                  index++;
+                                  revealed = false;
+                                  eventId = LocalRepository.uuid.v4();
+                                });
+                              }
+                            });
+                            if (mounted) setState(() => busy = false);
+                          },
+                    child: Text(['忘了', '有点难', '记住了', '很轻松'][rating]),
+                  ),
                 ),
               ),
-            ),
-        ] else if (queue != null)
-          EmptyState(
-            title: '今天到这里',
-            body: '带走一点，就很好。',
-            action: FilledButton(
-              onPressed: () => setState(() => queue = null),
-              child: const Text('回到单词本'),
-            ),
-          )
-        else
-          AsyncContent(
-            value: ref.watch(wordsProvider),
-            retry: () => ref.invalidate(wordsProvider),
-            builder: (words) {
-              final due = words
-                  .where(
-                    (w) => !w.due.isAfter(ref.read(repositoryProvider).clock()),
-                  )
-                  .take(3)
-                  .toList();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton(
-                    onPressed: due.isEmpty
-                        ? null
-                        : () => setState(() {
-                            queue = due;
-                            index = 0;
-                          }),
-                    child: Text('复习到期的 ${due.length} 个词'),
-                  ),
-                  const SizedBox(height: 24),
-                  if (words.isEmpty)
-                    const EmptyState(
-                      title: '还没有想带走的词',
-                      body: '听读时点击 expect、seat 或 song，保留当时那句话。',
+          ] else if (queue != null)
+            EmptyState(
+              title: '今天到这里',
+              body: '带走一点，就很好。',
+              action: FilledButton(
+                onPressed: () => setState(() => queue = null),
+                child: const Text('回到单词本'),
+              ),
+            )
+          else
+            AsyncContent(
+              value: ref.watch(wordsProvider),
+              retry: () => ref.invalidate(wordsProvider),
+              builder: (words) {
+                final due = words
+                    .where(
+                      (w) =>
+                          !w.due.isAfter(ref.read(repositoryProvider).clock()),
+                    )
+                    .take(3)
+                    .toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton(
+                      onPressed: due.isEmpty
+                          ? null
+                          : () => setState(() {
+                              queue = due;
+                              index = 0;
+                            }),
+                      child: Text('复习到期的 ${due.length} 个词'),
                     ),
-                  ...words.map(
-                    (w) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        w.word,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontFamily: 'SourceSerif4',
-                        ),
+                    const SizedBox(height: 24),
+                    if (words.isEmpty)
+                      const EmptyState(
+                        title: '还没有想带走的词',
+                        body: '听读时点击 expect、seat 或 song，保留当时那句话。',
                       ),
-                      subtitle: Text('${w.meaning}\n下次复习：${shortDate(w.due)}'),
-                      isThreeLine: true,
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () async {
-                        final lesson = await ref.read(lessonProvider.future);
-                        await ref.read(audioProvider).load(lesson);
-                        final i = lesson.sentences.indexWhere(
-                          (s) => s.id == w.sentenceId,
-                        );
-                        await ref.read(audioProvider).seek(i);
-                        if (context.mounted) context.push('/english');
-                      },
+                    ...words.map(
+                      (w) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          w.word,
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontFamily: 'SourceSerif4',
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${w.meaning}\n下次复习：${shortDate(w.due)}',
+                        ),
+                        isThreeLine: true,
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () async {
+                          final lesson = await ref.read(lessonProvider.future);
+                          await ref.read(audioProvider).load(lesson);
+                          final i = lesson.sentences.indexWhere(
+                            (s) => s.id == w.sentenceId,
+                          );
+                          await ref.read(audioProvider).seek(i);
+                          if (context.mounted) context.push('/english');
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              );
-            },
-          ),
-      ],
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
     ),
   );
 }

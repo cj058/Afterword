@@ -15,6 +15,23 @@ final wallpaperProvider = FutureProvider(
   (ref) => ref.watch(repositoryProvider).setting('wallpaper'),
 );
 
+final wallpaperVisibilityProvider = FutureProvider<double>((ref) async {
+  final raw = await ref
+      .watch(repositoryProvider)
+      .setting('wallpaperVisibility');
+  return (double.tryParse(raw ?? '') ?? .5).clamp(.15, .85).toDouble();
+});
+
+class WallpaperDraft extends Notifier<double?> {
+  @override
+  double? build() => null;
+  void change(double value) => state = value;
+}
+
+final wallpaperDraft = NotifierProvider<WallpaperDraft, double?>(
+  WallpaperDraft.new,
+);
+
 class WallpaperSurface extends ConsumerWidget {
   const WallpaperSurface({super.key, required this.child, this.preview});
   final Widget child;
@@ -22,18 +39,23 @@ class WallpaperSurface extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final path = preview ?? ref.watch(wallpaperProvider).asData?.value;
+    if (path == null || path.isEmpty || !File(path).existsSync()) return child;
+    final visibility =
+        ref.watch(wallpaperDraft) ??
+        ref.watch(wallpaperVisibilityProvider).asData?.value ??
+        .5;
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (path != null && File(path).existsSync())
-          Image.file(
-            File(path),
-            fit: BoxFit.cover,
-            cacheWidth: 1080,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
+        Image.file(
+          File(path),
+          fit: BoxFit.cover,
+          cacheWidth: 1080,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
         ColoredBox(
-          color: Theme.of(context).colorScheme.surface.withValues(alpha: .78),
+          color: Theme.of(context).colorScheme.surface
+              .withValues(alpha: 1 - visibility),
         ),
         child,
       ],
@@ -152,6 +174,33 @@ class _WallpaperControlsState extends ConsumerState<WallpaperControls> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const SectionTitle('壁纸'),
+      if (ref.watch(wallpaperProvider).asData?.value case final String path
+          when path.isNotEmpty)
+        Consumer(
+          builder: (context, ref, _) {
+            final visibility =
+                ref.watch(wallpaperDraft) ??
+                ref.watch(wallpaperVisibilityProvider).asData?.value ??
+                .5;
+            return Column(
+              children: [
+                Text('壁纸可见度 ${(visibility * 100).round()}%'),
+                Slider(
+                  value: visibility,
+                  min: .15,
+                  max: .85,
+                  divisions: 14,
+                  onChanged: ref.read(wallpaperDraft.notifier).change,
+                  onChangeEnd: (value) async {
+                    await ref
+                        .read(repositoryProvider)
+                        .setSetting('wallpaperVisibility', value.toString());
+                  },
+                ),
+              ],
+            );
+          },
+        ),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.landscape_outlined),
@@ -225,6 +274,10 @@ class _WallpaperControlsState extends ConsumerState<WallpaperControls> {
                         .setSetting('wallpaper', candidate!);
                     ref.invalidate(wallpaperProvider);
                     candidate = null;
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(const SnackBar(content: Text('已应用壁纸')));
+                    }
                   }
                 });
                 if (candidate != null) {

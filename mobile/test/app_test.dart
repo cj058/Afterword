@@ -35,6 +35,32 @@ void main() {
   }
 
   testWidgets(
+    'saved wallpaper appears on Today and settings, reset clears both',
+    (tester) async {
+      await repo.setSetting(
+        'wallpaper',
+        File('android/app/src/main/res/mipmap-hdpi/ic_launcher.png')
+            .absolute
+            .path,
+      );
+      await repo.setSetting('wallpaperVisibility', '0.65');
+      await mount(tester);
+      expect(find.byType(Image), findsOneWidget);
+      await tester.tap(find.byTooltip('偏好与外观'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('壁纸可见度 65%'), findsOneWidget);
+      await tester.ensureVisible(find.text('恢复纯色背景'));
+      await tester.tap(find.text('恢复纯色背景'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
+    },
+  );
+
+  testWidgets(
     'create a reading plan, log page and minutes, then see weekly record',
     (tester) async {
       await mount(tester);

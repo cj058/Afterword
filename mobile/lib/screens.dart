@@ -1118,33 +1118,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('偏好')),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        const Eyebrow('MAKE YOURSELF AT HOME'),
-        const SectionTitle('外观'),
-        for (final item in [('paper', '暖纸'), ('night', '夜读'), ('forest', '松林')])
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(item.$2),
-            trailing: theme == item.$1 ? const Icon(Icons.check) : null,
-            onTap: () async {
-              await ref.read(repositoryProvider).setSetting('theme', item.$1);
-              if (!mounted) return;
-              setState(() => theme = item.$1);
-              ref.read(themeCallbackProvider)(item.$1);
-            },
-          ),
-        const Divider(),
-        const WallpaperControls(),
-        const Divider(),
-        const ReminderControls(),
-        const Divider(),
-        const SectionTitle('关于 Afterword'),
-        const Text('给下班后的自己，留一点时间。\n计划、活动与学习进度保存在本机。'),
-        const SizedBox(height: 16),
-        const Text('云同步尚未启用。'),
-      ],
+    body: WallpaperSurface(
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const Eyebrow('MAKE YOURSELF AT HOME'),
+          const SectionTitle('外观'),
+          for (final item in [
+            ('paper', '暖纸'),
+            ('night', '夜读'),
+            ('forest', '松林'),
+          ])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(item.$2),
+              trailing: theme == item.$1 ? const Icon(Icons.check) : null,
+              onTap: () async {
+                await ref.read(repositoryProvider).setSetting('theme', item.$1);
+                if (!mounted) return;
+                setState(() => theme = item.$1);
+                ref.read(themeCallbackProvider)(item.$1);
+              },
+            ),
+          const Divider(),
+          const WallpaperControls(),
+          const Divider(),
+          const ReminderControls(),
+          const Divider(),
+          const SectionTitle('关于 Afterword'),
+          const Text('给下班后的自己，留一点时间。\n计划、活动与学习进度保存在本机。'),
+          const SizedBox(height: 16),
+          const Text('云同步尚未启用。'),
+        ],
+      ),
     ),
   );
 }
