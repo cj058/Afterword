@@ -1,0 +1,103 @@
+{
+  "id": "after-the-show",
+  "version": 1,
+  "title": "After the Show",
+  "translation": "散场之后",
+  "level": "A2",
+  "topics": [
+    "剧院",
+    "音乐",
+    "下班之后"
+  ],
+  "audio": "assets/lesson/after-the-show.wav",
+  "durationMs": 43719,
+  "audioSha256": "eb7e99bfa80e141cca76d60c87f1bd369bbb5e4a473fb619e00c5e7c8f8165bc",
+  "source": "Afterword original text and translations; eSpeak NG 1.52.0 en-us formant synthesis",
+  "license": "CC0-1.0 (original text, translations and generated formant audio); eSpeak tool GPL-3.0-or-later, not distributed",
+  "sentences": [
+    {
+      "id": "s1",
+      "en": "The lights came on, but I stayed in my seat.",
+      "zh": "灯亮了，我还坐在座位上。",
+      "start": 0,
+      "end": 3599
+    },
+    {
+      "id": "s2",
+      "en": "The little theater was almost empty.",
+      "zh": "小剧院里几乎没人了。",
+      "start": 3599,
+      "end": 6424
+    },
+    {
+      "id": "s3",
+      "en": "A woman near the door was putting on her coat.",
+      "zh": "门边的一位女士正在穿外套。",
+      "start": 6424,
+      "end": 9637
+    },
+    {
+      "id": "s4",
+      "en": "I had come to the show after a long day at work.",
+      "zh": "忙碌了一天后，我来看这场演出。",
+      "start": 9637,
+      "end": 13329
+    },
+    {
+      "id": "s5",
+      "en": "At first, I was too tired to think about anything.",
+      "zh": "起初，我累得什么也不想。",
+      "start": 13329,
+      "end": 17488
+    },
+    {
+      "id": "s6",
+      "en": "Then a young man on the stage began to sing.",
+      "zh": "后来，台上一位年轻人唱起了歌。",
+      "start": 17488,
+      "end": 20894
+    },
+    {
+      "id": "s7",
+      "en": "His song was about leaving home and finding a new place.",
+      "zh": "他唱的是离开家、寻找新生活的故事。",
+      "start": 20894,
+      "end": 25320
+    },
+    {
+      "id": "s8",
+      "en": "I didn't expect the music to stay with me.",
+      "zh": "我没想到，散场后那段旋律还留在我脑海里。",
+      "start": 25320,
+      "end": 28801
+    },
+    {
+      "id": "s9",
+      "en": "On the way home, I could still hear the last song.",
+      "zh": "回家的路上，我仿佛还能听见最后那首歌。",
+      "start": 28801,
+      "end": 32800
+    },
+    {
+      "id": "s10",
+      "en": "I walked slowly past the shops and the bus stop.",
+      "zh": "我慢慢走过商店和公交站。",
+      "start": 32800,
+      "end": 36863
+    },
+    {
+      "id": "s11",
+      "en": "For once, I did not look at my phone.",
+      "zh": "这一次，我没有看手机。",
+      "start": 36863,
+      "end": 40152
+    },
+    {
+      "id": "s12",
+      "en": "Some evenings give us a little more than we ask for.",
+      "zh": "有些夜晚，带来的美好比期待的多一点。",
+      "start": 40152,
+      "end": 43719
+    }
+  ]
+}

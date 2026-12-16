@@ -1,0 +1,42 @@
+name: Mobile checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Analyze and test
+        shell: pwsh
+        run: ./scripts/flutter.ps1 verify
+      - name: Build debug APK
+        shell: pwsh
+        run: ./scripts/flutter.ps1 apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: afterword-android-debug
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-layouts
+          path: artifacts/screenshots/*.png
+          if-no-files-found: ignore

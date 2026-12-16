@@ -1,0 +1,166 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:afterword/app.dart';
+import 'package:afterword/database.dart';
+import 'package:afterword/domain.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  final now = DateTime(2026, 11, 29, 20);
+  late AppDatabase db;
+  late LocalRepository repo;
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    repo = LocalRepository(db, clock: () => now);
+  });
+  tearDown(() => db.close());
+  Future<void> mount(WidgetTester tester, {double textScale = 1}) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [repositoryProvider.overrideWithValue(repo)],
+        child: const AfterwordApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'create a reading plan, log page and minutes, then see weekly record',
+    (tester) async {
+      await mount(tester);
+      await tester.tap(find.text('安排一件事'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, '想做什么'),
+        '读《自卑与超越》',
+      );
+      await tester.enterText(find.widgetWithText(TextFormField, '书名'), '自卑与超越');
+      await tester.ensureVisible(find.text('放进我的计划'));
+      await tester.tap(find.text('放进我的计划'));
+      await tester.pumpAndSettle();
+      expect(find.text('继续阅读'), findsOneWidget);
+      await tester.tap(find.text('继续阅读'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, '读到第几页'), '38');
+      await tester.enterText(find.widgetWithText(TextFormField, '实际分钟'), '10');
+      await tester.ensureVisible(find.text('保存这次记录'));
+      await tester.tap(find.text('保存这次记录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('记录'));
+      await tester.pumpAndSettle();
+      expect(find.text('读《自卑与超越》'), findsOneWidget);
+      expect(find.textContaining('读到第 38 页'), findsOneWidget);
+      expect((await repo.week(now)).minutes(TaskKind.reading), 10);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('three screens fit a 390px phone with large text', (
+    tester,
+  ) async {
+    await repo.createPlan(
+      title: '读《自卑与超越》',
+      kind: TaskKind.reading,
+      date: now,
+      week: now,
+    );
+    await mount(tester);
+    for (final label in ['计划', '记录', '今日']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    for (final label in ['计划', '记录', '今日']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+  testWidgets('render the three main screens for visual inspection', (
+    tester,
+  ) async {
+    final icons = File(
+      '../.tools/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
+    );
+    if (icons.existsSync()) {
+      final loader = FontLoader('MaterialIcons')
+        ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
+      await loader.load();
+    }
+    final serif = FontLoader('SourceSerif4')
+      ..addFont(rootBundle.load('assets/fonts/SourceSerif4.ttf'));
+    await serif.load();
+    // Optional font is used only for local QA. It is never copied into the app.
+    final font = File('C:/Windows/Fonts/msyh.ttc');
+    if (font.existsSync()) {
+      for (final family in ['Roboto']) {
+        final loader = FontLoader(family)
+          ..addFont(Future.value(ByteData.sublistView(font.readAsBytesSync())));
+        await loader.load();
+      }
+    }
+    await repo.createPlan(
+      title: '读《自卑与超越》',
+      kind: TaskKind.reading,
+      date: now,
+      week: now,
+      time: '20:30',
+      book: '自卑与超越',
+    );
+    await repo.createPlan(
+      title: '晚饭后散步',
+      kind: TaskKind.exercise,
+      date: now,
+      week: now,
+      target: 15,
+      time: '21:00',
+    );
+    await repo.createPlan(
+      title: '听一句 · 约 1 分钟',
+      kind: TaskKind.english,
+      date: now,
+      week: now,
+      target: 1,
+    );
+    await repo.saveActivity(
+      Activity(
+        id: 'past',
+        kind: TaskKind.reading,
+        title: '读《自卑与超越》',
+        occurredAt: now.subtract(const Duration(days: 1)),
+        minutes: 12,
+        endPage: 36,
+      ),
+    );
+    await mount(tester);
+    for (final entry in [('today', '今日'), ('plan', '计划'), ('records', '记录')]) {
+      await tester.tap(find.text(entry.$2));
+      await tester.pumpAndSettle();
+      final boundary = tester.firstRenderObject<RenderRepaintBoundary>(
+        find.byType(RepaintBoundary).first,
+      );
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        final file = File('../artifacts/screenshots/${entry.$1}.png');
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes(data!.buffer.asUint8List());
+        image.dispose();
+      });
+      expect(tester.takeException(), isNull);
+    }
+  });
+}
