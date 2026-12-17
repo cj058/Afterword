@@ -2,7 +2,9 @@ name: Mobile checks
 on:
   push:
     branches: [main]
+    paths: ['mobile/**', 'scripts/flutter.ps1', '.github/workflows/mobile.yml']
   pull_request:
+    paths: ['mobile/**', 'scripts/flutter.ps1', '.github/workflows/mobile.yml']
   workflow_dispatch:
 permissions:
   contents: read

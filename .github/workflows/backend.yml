@@ -1,0 +1,84 @@
+name: Afterword API
+on:
+  push:
+    branches: [main]
+    paths: &api_paths
+      - 'backend/Afterword.Api/**'
+      - 'backend/global.json'
+      - 'backend/ci/**'
+      - 'backend/migrations/**'
+      - 'backend/smoke.ps1'
+      - '.github/workflows/backend.yml'
+  pull_request:
+    paths: *api_paths
+  workflow_dispatch:
+
+concurrency:
+  group: afterword-api-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: python3 -B ci/test_release.py
+      - run: dotnet restore Afterword.Api --locked-mode
+      - run: dotnet build Afterword.Api --no-restore
+      - name: HTTP and device tests
+        shell: pwsh
+        run: ./smoke.ps1
+      - name: Publish Linux self-contained API
+        run: |
+          dotnet publish Afterword.Api -c Release -r linux-x64 --self-contained true --no-restore -o "$RUNNER_TEMP/app"
+          tar -czf release.tgz -C "$RUNNER_TEMP" app -C "$PWD" migrations
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-linux
+          path: backend/release.tgz
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: api-linux
+      # 此任务不检出仓库。只在传输步骤注入专用密钥，服务端固定入口拒绝交互命令。
+      - name: Deploy verified archive
+        shell: bash
+        env:
+          HOST: ${{ secrets.AFTERWORD_HOST }}
+          HOST_KEY: ${{ secrets.AFTERWORD_HOST_KEY }}
+          DEPLOY_KEY: ${{ secrets.AFTERWORD_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          : "${HOST:?Missing AFTERWORD_HOST}" "${HOST_KEY:?Missing AFTERWORD_HOST_KEY}" "${DEPLOY_KEY:?Missing AFTERWORD_DEPLOY_KEY}"
+          umask 077
+          key="$RUNNER_TEMP/afterword-key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          unset DEPLOY_KEY
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > "$RUNNER_TEMP/known_hosts"
+          digest=$(sha256sum release.tgz | cut -d ' ' -f1)
+          { printf '%s %s\n' "$GITHUB_SHA" "$digest"; cat release.tgz; } |
+            ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+              "afterword-deploy@$HOST"
+          curl -fsS --max-time 12 --retry 3 "https://$HOST:80/health/ready"
