@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:afterword/app.dart';
+import 'package:afterword/cloud_controls.dart';
 import 'package:afterword/database.dart';
 import 'package:afterword/domain.dart';
 import 'package:drift/native.dart';
@@ -33,6 +34,22 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('个人版偏好页不展示账号或邀请码入口', (tester) async {
+    await mount(tester);
+    await tester.tap(find.byTooltip('偏好与外观'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1500));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('计划、活动与学习进度保存在本机'), findsOneWidget);
+    expect(find.byType(CloudControls), findsNothing);
+    if (cloudOrigin.isNotEmpty) {
+      expect(find.text('个人云同步 · admin'), findsOneWidget);
+    }
+    expect(find.text('登录并同步'), findsNothing);
+    expect(find.text('创建新账号'), findsNothing);
+    expect(find.text('注册邀请码'), findsNothing);
+  }, skip: accountsEnabled);
 
   testWidgets(
     'saved wallpaper appears on Today and settings, reset clears both',

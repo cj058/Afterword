@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'database.dart';
+import 'personal_sync.dart';
 import 'domain.dart';
 import 'screens.dart';
 import 'english.dart';
@@ -49,7 +50,9 @@ class _AfterwordAppState extends ConsumerState<AfterwordApp>
     WidgetsBinding.instance.addObserver(this);
     reminders = ref.read(remindersProvider);
     lastDay = dateKey(ref.read(repositoryProvider).clock());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     dateTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _sync();
       final currentDay = dateKey(ref.read(repositoryProvider).clock());
       if (currentDay != lastDay) {
         lastDay = currentDay;
@@ -58,6 +61,10 @@ class _AfterwordAppState extends ConsumerState<AfterwordApp>
     });
     reminders.route.addListener(_notification);
     WidgetsBinding.instance.addPostFrameCallback((_) => _notification());
+  }
+
+  void _sync() {
+    if (mounted) unawaited(ref.read(personalProvider.notifier).run());
   }
 
   Future<void> _notification() async {
@@ -78,7 +85,10 @@ class _AfterwordAppState extends ConsumerState<AfterwordApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) refresh(ref);
+    if (state == AppLifecycleState.resumed) {
+      refresh(ref);
+      _sync();
+    }
   }
 
   late String theme = widget.initialTheme;

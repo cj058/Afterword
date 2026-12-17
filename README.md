@@ -15,7 +15,7 @@
 | 外观 | 暖纸 / 夜读 / 松林；本地相册图片降采样、今日页预览、取消、应用、恢复纯色 |
 | 本地提醒 | 主动申请通知权限，按任务时间安排；完成/改期后重排；每日英语提醒及默认免打扰 |
 | Wallhaven | 今日右上角 → 偏好 → 壁纸 → Wallhaven。公开图库免登录，支持搜索、排序、比例筛选、下载、双页预览与应用。收藏页可用 Wallhaven 用户名和 API Key 绑定或解绑。支持综合、动漫、人物多选。内容分级默认 SFW，可多选 Sketchy 和 NSFW，在线访问 NSFW 需要有效 API Key。原图限 32 MB。 |
-| 后端 / MCP | 尚未实现，本地 outbox 尚未同步 |
+| 后端 / MCP | [后端 API](backend/README.md) 已接入 Flutter 手动双向同步。个人版默认 admin，配置 AFTERWORD_API 后可在偏好页一次性绑定设备并自动同步。AFTERWORD_ACCOUNTS=true 可切回原账号模式。MCP 待开发 |
 | 发布 | 提供本地检查入口及 Android CI；尚未配置远程仓库与生产发布 |
 
 这是第一轮离线版本，不能视为完整四阶段验收。详细实测和待完成项见 [docs/verification.md](docs/verification.md)。
@@ -79,3 +79,6 @@ git push -u origin main
 ```
 
 上传后 `.github/workflows/mobile.yml` 执行同一本地检查脚本并上传调试 APK。未在真实 GitHub 上运行过该工作流。后端 Docker、GHCR、生产迁移、发布与回滚待后端阶段实现。
+
+
+

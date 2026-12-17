@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'app.dart';
+import 'cloud_controls.dart';
+import 'personal_sync.dart';
 import 'database.dart';
 import 'domain.dart';
 import 'preferences.dart';
@@ -1147,8 +1149,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const Divider(),
           const SectionTitle('关于 Afterword'),
           const Text('给下班后的自己，留一点时间。\n计划、活动与学习进度保存在本机。'),
-          const SizedBox(height: 16),
-          const Text('云同步尚未启用。'),
+          if (cloudOrigin.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            if (accountsEnabled)
+              const CloudControls()
+            else
+              const PersonalControls(),
+          ],
         ],
       ),
     ),

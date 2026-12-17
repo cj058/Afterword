@@ -31,7 +31,15 @@ jobs:
         run: ./scripts/flutter.ps1 verify
       - name: Build debug APK
         shell: pwsh
-        run: ./scripts/flutter.ps1 apk
+        env:
+          AFTERWORD_HOST: ${{ github.ref == 'refs/heads/main' && secrets.AFTERWORD_HOST || '' }}
+        run: |
+          # 只注入公开入口。设备密钥和绑定码由用户在手机上首次绑定时提供。
+          if ($env:AFTERWORD_HOST) {
+            New-Item -ItemType Directory -Force .tools | Out-Null
+            Set-Content .tools/afterword-api.txt "https://$($env:AFTERWORD_HOST.Trim()):80" -NoNewline
+          }
+          ./scripts/flutter.ps1 apk
       - uses: actions/upload-artifact@v4
         with:
           name: afterword-android-debug

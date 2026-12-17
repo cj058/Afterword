@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 只在调试包里允许 adb reverse 对应的回环地址使用 HTTP。 -->
+    <application android:networkSecurityConfig="@xml/debug_network_security"/>
 </manifest>

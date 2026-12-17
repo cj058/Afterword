@@ -57,9 +57,11 @@ class AppDatabase extends GeneratedDatabase {
 }
 
 class LocalRepository {
-  LocalRepository(this.db, {DateTime Function()? clock})
+  LocalRepository(this.db, {DateTime Function()? clock, this.replaying = false})
     : clock = clock ?? DateTime.now;
   final AppDatabase db;
+  // 回放使用单独的仓库实例，不能用全局开关，否则可能吞掉同时发生的本地编辑。
+  final bool replaying;
   final DateTime Function() clock;
   static const uuid = Uuid();
   Future<List<Map<String, dynamic>>> rows(
@@ -74,19 +76,24 @@ class LocalRepository {
               .get())
           .map((r) => r.data)
           .toList();
+  // 必须在业务写入的同一事务里调用。重试沿用这条记录的 UUID，服务端才能去重。
   Future<void> _outbox(
     String entity,
     String id,
     Map<String, Object?> payload,
-  ) => db.customStatement('INSERT INTO outbox VALUES (?, ?, ?, ?, ?)', [
-    uuid.v4(),
-    entity,
-    id,
-    jsonEncode(payload),
-    clock().toIso8601String(),
-  ]);
+  ) async {
+    if (replaying) return;
+    await db.customStatement('INSERT INTO outbox VALUES (?, ?, ?, ?, ?)', [
+      uuid.v4(),
+      entity,
+      id,
+      jsonEncode(payload),
+      clock().toIso8601String(),
+    ]);
+  }
 
   Future<String> createPlan({
+    String? remoteId,
     required String title,
     required TaskKind kind,
     required DateTime week,
@@ -102,7 +109,7 @@ class LocalRepository {
         repeatDays.any((d) => d < 1 || d > 7)) {
       throw ArgumentError('请填写任务名称和有效目标');
     }
-    final id = uuid.v4();
+    final id = remoteId ?? uuid.v4();
     final start = date ?? monday(week);
     await db.transaction(() async {
       await db.customStatement(
@@ -164,6 +171,7 @@ class LocalRepository {
     );
   }
 
+  // 任务 ID 固定使用模板 ID 和原始日期，改期后再次打开原周也不会生成重复任务。
   Future<void> ensureWeek(DateTime selected) async {
     final week = monday(selected);
     final templates = await rows(
@@ -269,7 +277,7 @@ class LocalRepository {
       throw ArgumentError('请检查页码、分钟和距离');
     }
     await db.transaction(() async {
-      // Retrying an event returns without changing either statistics or completion state.
+      // 普通重试不能重复累计时长或再次完成任务。只有明确更正时才允许覆盖原记录。
       final existing = await rows('SELECT id FROM activities WHERE id=?', [
         activity.id,
       ]);
@@ -306,7 +314,7 @@ class LocalRepository {
         'kind': activity.kind.name,
         'title': activity.title,
         'minutes': activity.minutes,
-        'occurredAt': activity.occurredAt.toIso8601String(),
+        'occurredAt': activity.occurredAt.toUtc().toIso8601String(),
         'startPage': activity.startPage,
         'endPage': activity.endPage,
         'distance': activity.distance,
@@ -346,7 +354,11 @@ class LocalRepository {
         'INSERT OR IGNORE INTO words(word,meaning,sentence_id,due) VALUES(?,?,?,?)',
         [word, meaning, sentenceId, clock().toIso8601String()],
       );
-      await _outbox('word', word, {'word': word, 'sentenceId': sentenceId});
+      await _outbox('word', word, {
+        'word': word,
+        'meaning': meaning,
+        'sentenceId': sentenceId,
+      });
     });
   }
 
@@ -367,13 +379,15 @@ class LocalRepository {
       if (old.isNotEmpty) {
         return DateTime.parse(old.single['next_due'] as String);
       }
+      // 与服务端 afterword-interval-v1 保持一致，避免反复倍增导致日期溢出。
       final interval = [
         0,
         1,
         card.interval == 0 ? 3 : card.interval * 2,
         card.interval == 0 ? 7 : card.interval * 3,
-      ][rating];
-      final due = clock().add(
+      ][rating].clamp(0, 3650).toInt();
+      final reviewedAt = clock();
+      final due = reviewedAt.add(
         rating == 0 ? const Duration(minutes: 10) : Duration(days: interval),
       );
       await db.customStatement(
@@ -382,7 +396,7 @@ class LocalRepository {
           eventId,
           card.word,
           rating,
-          clock().toIso8601String(),
+          reviewedAt.toIso8601String(),
           due.toIso8601String(),
         ],
       );
@@ -394,7 +408,7 @@ class LocalRepository {
         'word': card.word,
         'rating': rating,
         'scheduler': 'afterword-interval-v1',
-        'reviewedAt': clock().toIso8601String(),
+        'reviewedAt': reviewedAt.toUtc().toIso8601String(),
       });
       return due;
     });
@@ -408,10 +422,28 @@ class LocalRepository {
     return found.isEmpty ? 0 : found.single['position_ms'] as int;
   }
 
-  Future<void> savePosition(String id, int ms) => db.customStatement(
-    '''INSERT INTO progress VALUES(?,?,?,?)
+  Future<void> savePosition(String id, int ms, {int? furthest}) =>
+      db.transaction(() async {
+        await db.customStatement(
+          '''INSERT INTO progress VALUES(?,?,?,?)
     ON CONFLICT(article_id) DO UPDATE SET position_ms=excluded.position_ms,
     furthest_ms=MAX(progress.furthest_ms,excluded.furthest_ms),updated_at=excluded.updated_at''',
-    [id, ms, ms, clock().toIso8601String()],
-  );
+          [id, ms, furthest ?? ms, clock().toIso8601String()],
+        );
+        // 播放过程中频繁落盘，只在同步开始时为最新位置生成一个不可变事件。
+        if (!replaying) await setSetting('progress-dirty:$id', '1');
+      });
+
+  Future<void> queueProgress() => db.transaction(() async {
+    final changed = await rows("""SELECT p.* FROM progress p JOIN settings s
+      ON s.key='progress-dirty:' || p.article_id WHERE s.value='1'""");
+    for (final row in changed) {
+      final id = row['article_id'] as String;
+      await _outbox('progress', id, {
+        'positionMs': row['position_ms'],
+        'furthestMs': row['furthest_ms'],
+      });
+      await setSetting('progress-dirty:$id', '0');
+    }
+  });
 }

@@ -73,7 +73,10 @@ jobs:
           umask 077
           key="$RUNNER_TEMP/afterword-key"
           trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          # Windows 导入的密钥可能带 CRLF，OpenSSH 需要 Unix 换行。
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$key"
+          HOST=$(printf '%s' "$HOST" | tr -d '\r\n')
+          HOST_KEY=$(printf '%s' "$HOST_KEY" | tr -d '\r\n')
           unset DEPLOY_KEY
           printf '%s %s\n' "$HOST" "$HOST_KEY" > "$RUNNER_TEMP/known_hosts"
           digest=$(sha256sum release.tgz | cut -d ' ' -f1)
