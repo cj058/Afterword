@@ -33,7 +33,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.302'
+      # 与线上运行时基线一致，明确升级 SDK 时再传输新的运行时文件。
+      - run: dotnet new globaljson --sdk-version 10.0.302 --roll-forward disable --force
       - run: python3 -B ci/test_release.py
       - run: dotnet restore Afterword.Api --locked-mode
       - run: dotnet build Afterword.Api --no-restore
@@ -55,7 +57,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -79,9 +81,34 @@ jobs:
           HOST_KEY=$(printf '%s' "$HOST_KEY" | tr -d '\r\n')
           unset DEPLOY_KEY
           printf '%s %s\n' "$HOST" "$HOST_KEY" > "$RUNNER_TEMP/known_hosts"
-          digest=$(sha256sum release.tgz | cut -d ' ' -f1)
-          { printf '%s %s\n' "$GITHUB_SHA" "$digest"; cat release.tgz; } |
+          transmit() {
             ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
               -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
               "afterword-deploy@$HOST"
+          }
+          # 保留完整构建产物，只在传输时剔除与线上相同的文件。
+          echo inventory | transmit > current.json
+          python3 - <<'PY'
+          import hashlib, io, json, tarfile
+          current = json.load(open('current.json'))
+          manifest = {}
+          with tarfile.open('release.tgz') as src, tarfile.open('delta.tgz','w:gz') as out:
+              for member in src:
+                  if not member.isfile():
+                      continue
+                  data = src.extractfile(member).read()
+                  if member.name.startswith('app/'):
+                      name = member.name[4:]
+                      manifest[name] = hashlib.sha256(data).hexdigest()
+                      if current.get(name) == manifest[name]:
+                          continue
+                  out.addfile(member, io.BytesIO(data))
+              data = json.dumps(manifest).encode()
+              item = tarfile.TarInfo('manifest.json')
+              item.size = len(data)
+              out.addfile(item, io.BytesIO(data))
+          PY
+          du -h delta.tgz
+          digest=$(sha256sum delta.tgz | cut -d ' ' -f1)
+          { printf '%s %s\n' "$GITHUB_SHA" "$digest"; cat delta.tgz; } | transmit
           curl -fsS --max-time 12 --retry 3 "https://$HOST:80/health/ready"

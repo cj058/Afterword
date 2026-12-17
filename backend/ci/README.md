@@ -16,3 +16,5 @@ main 分支的后端代码、构建配置、发布工具、测试或迁移改变
 发布前备份放在 /var/lib/afterword-release，保留最近七次。pending 表示迁移中断。核对实际结构与备份后，由管理员完成修复并更新 applied 中的 SHA256 记录。不要直接清除 pending 并重试。数据库不自动回滚。
 
 应用健康检查失败时自动恢复 /opt/afterword-previous。部署完成后检查 /var/lib/afterword-release/current 和 /health/ready。若本机就绪但公网探测失败，检查证书和代理。公网探测失败只标记工作流失败，不触发数据库或服务回退。
+
+发布时按线上 SHA256 清单生成差异包。服务器在新目录中重建完整版本，校验所有文件后才执行备份和迁移。升级 SDK 时同时更新工作流中两处版本。

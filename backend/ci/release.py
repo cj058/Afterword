@@ -2,6 +2,7 @@
 """固定入口。只接受一份校验过的发布包，绝不执行上传的部署脚本。"""
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -22,10 +23,33 @@ def check(ok, message):
     if not ok:
         raise RuntimeError(message)
 
+def inventory(folder):
+    return {str(p.relative_to(folder)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in folder.rglob('*') if p.is_file() and not p.is_symlink()}
+
+
+def reuse(work):
+    # 只复制服务端枚举出的文件。新清单未列出的旧依赖不能混入发布目录。
+    manifest = work / 'manifest.json'
+    if not manifest.exists():
+        return
+    expected = json.loads(manifest.read_text())
+    app = work / 'app'
+    for name, digest in inventory(LIVE).items():
+        dest = app / name
+        if expected.get(name) == digest and not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(LIVE / name, dest)
+            dest.chmod(0o755 if name == 'Afterword.Api' else 0o644)
+    check(inventory(app) == expected, 'Reconstructed version differs from build')
+
 
 def receive(work):
     stream = sys.stdin.buffer
     header = stream.readline(160).decode('ascii').strip()
+    if header == 'inventory':
+        print(json.dumps(inventory(LIVE)))
+        sys.exit(0)
     check(re.fullmatch('[a-f0-9]{40} [a-f0-9]{64}', header), 'Invalid header')
     commit, digest = header.split()
     package = work / 'release.tgz'
@@ -42,7 +66,8 @@ def receive(work):
     with tarfile.open(package, 'r:gz') as bundle:
         for i, item in enumerate(bundle):
             path = Path(item.name)
-            check(i < 3000 and path.parts and path.parts[0] in ('app', 'migrations')
+            check(i < 3000 and path.parts and (path.parts[0] in ('app', 'migrations') or
+                  path == Path('manifest.json'))
                   and '..' not in path.parts and len(item.name) < 256, 'Invalid path')
             if item.isdir():
                 continue
@@ -53,6 +78,7 @@ def receive(work):
             with bundle.extractfile(item) as src, dst.open('xb') as out:
                 shutil.copyfileobj(src, out)
             dst.chmod(0o755 if path.name == 'Afterword.Api' else 0o644)
+    reuse(work)
     for name in ('Afterword.Api', 'Afterword.Api.dll', 'Afterword.Api.deps.json'):
         check((work / 'app' / name).is_file(), 'Incomplete app')
     return commit
