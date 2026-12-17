@@ -40,13 +40,15 @@ class NotificationsRecorder implements FlutterLocalNotificationsPlugin {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final now = DateTime(2026, 11, 29, 19);
+  late DateTime now;
   late AppDatabase db;
   late LocalRepository repo;
   late ReminderService service;
   late NotificationsRecorder recorder;
   setUp(() async {
     zones.initializeTimeZones();
+    // 测试时钟和模拟手机使用同一时区，避免 UTC 构建机把当晚提醒判为已过期。
+    now = tz.TZDateTime(tz.getLocation('Asia/Shanghai'), 2026, 11, 29, 19);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('flutter_timezone'),
