@@ -1,14 +1,10 @@
-gradle-wrapper.jar
-/.gradle
+/.gradle/
+/.kotlin/
 /captures/
-/gradlew
-/gradlew.bat
 /local.properties
-GeneratedPluginRegistrant.java
 .cxx/
-
-# Remember to never publicly share your keystore.
-# See https://flutter.dev/to/reference-keystore
 key.properties
 **/*.keystore
 **/*.jks
+# Android Studio 根据本机内置 JDK 生成，避免给 CI 强制指定本机版本。
+/gradle/gradle-daemon-jvm.properties

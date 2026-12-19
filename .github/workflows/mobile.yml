@@ -1,10 +1,10 @@
-name: Mobile checks
+name: Android Kotlin
 on:
   push:
     branches: [main]
-    paths: ['mobile/**', 'scripts/flutter.ps1', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', '.github/workflows/mobile.yml']
   pull_request:
-    paths: ['mobile/**', 'scripts/flutter.ps1', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', '.github/workflows/mobile.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,39 +14,39 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile/android
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-      - name: Analyze and test
-        shell: pwsh
-        run: ./scripts/flutter.ps1 verify
-      - name: Build debug APK
-        shell: pwsh
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Test and build Android
         env:
           AFTERWORD_HOST: ${{ github.ref == 'refs/heads/main' && secrets.AFTERWORD_HOST || '' }}
         run: |
-          # 只注入公开入口。设备密钥和绑定码由用户在手机上首次绑定时提供。
-          if ($env:AFTERWORD_HOST) {
-            New-Item -ItemType Directory -Force .tools | Out-Null
-            Set-Content .tools/afterword-api.txt "https://$($env:AFTERWORD_HOST.Trim()):80" -NoNewline
-          }
-          ./scripts/flutter.ps1 apk
+          # 构建时只注入公开服务地址，个人设备凭据仅在设备上生成。
+          if [ -n "$AFTERWORD_HOST" ]; then export AFTERWORD_API="https://$AFTERWORD_HOST:80"; fi
+          bash gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assemblePreview
       - uses: actions/upload-artifact@v4
         with:
           name: afterword-android-debug
-          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: afterword-android-preview
+          path: mobile/android/app/build/outputs/apk/preview/app-preview.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phone-layouts
-          path: artifacts/screenshots/*.png
+          name: android-unit-tests
+          path: mobile/android/app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
