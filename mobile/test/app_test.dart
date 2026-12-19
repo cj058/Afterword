@@ -20,7 +20,12 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     repo = LocalRepository(db, clock: () => now);
   });
-  tearDown(() => db.close());
+  Directory? temporary;
+  tearDown(() async {
+    await db.close();
+    temporary?.deleteSync(recursive: true);
+    temporary = null;
+  });
   Future<void> mount(WidgetTester tester, {double textScale = 1}) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -80,18 +85,22 @@ void main() {
   testWidgets(
     'create a reading plan, log page and minutes, then see weekly record',
     (tester) async {
+      // 用独立文件验证关闭重开后仍能读到页码，避免内存缓存掩盖问题。
+      await db.close();
+      temporary = Directory.systemTemp.createTempSync('afterword-reading-');
+      final file = File('${temporary!.path}/reading.sqlite');
+      db = AppDatabase(NativeDatabase(file));
+      repo = LocalRepository(db, clock: () => now);
       await mount(tester);
       await tester.tap(find.text('安排一件事'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextFormField, '想做什么'),
-        '读《自卑与超越》',
-      );
+      await tester.enterText(find.widgetWithText(TextFormField, '想做什么'), '读书');
       await tester.enterText(find.widgetWithText(TextFormField, '书名'), '自卑与超越');
       await tester.ensureVisible(find.text('放进我的计划'));
       await tester.tap(find.text('放进我的计划'));
       await tester.pumpAndSettle();
       expect(find.text('继续阅读'), findsOneWidget);
+      expect(find.textContaining('10 分钟'), findsWidgets);
       await tester.tap(find.text('继续阅读'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextFormField, '读到第几页'), '38');
@@ -101,12 +110,39 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('记录'));
       await tester.pumpAndSettle();
-      expect(find.text('读《自卑与超越》'), findsOneWidget);
+      expect(find.text('读书'), findsOneWidget);
+      expect(find.textContaining('读到第 38 页'), findsOneWidget);
+      await tester.tap(find.text('今日'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('已完成与跳过 · 1'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('· 已完成'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await db.close();
+      db = AppDatabase(NativeDatabase(file));
+      repo = LocalRepository(db, clock: () => now);
+      await mount(tester);
+      await tester.tap(find.text('记录'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('读到第 38 页'), findsOneWidget);
       expect((await repo.week(now)).minutes(TaskKind.reading), 10);
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('窄屏长标题仍可直接操作首项', (tester) async {
+    await repo.createPlan(
+      title: '读书和整理笔记' * 10,
+      kind: TaskKind.reading,
+      date: now,
+      week: now,
+    );
+    await mount(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    expect(find.text('继续阅读').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('three screens fit a 390px phone with large text', (
     tester,
   ) async {

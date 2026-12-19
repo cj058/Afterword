@@ -131,9 +131,9 @@ class _AfterwordAppState extends ConsumerState<AfterwordApp>
         ? const Color(0xff1d2521)
         : theme == 'forest'
         ? const Color(0xffe8ede5)
-        : const Color(0xfff7f5ef);
+        : const Color(0xfffcfaf5);
     final ink = dark ? const Color(0xffeeeae1) : const Color(0xff20231f);
-    final accent = dark ? const Color(0xffb7cebb) : const Color(0xff234c40);
+    final accent = dark ? const Color(0xffb7cebb) : const Color(0xff176451);
     final scheme = ColorScheme.fromSeed(
       seedColor: accent,
       brightness: dark ? Brightness.dark : Brightness.light,
@@ -173,9 +173,9 @@ class _AfterwordAppState extends ConsumerState<AfterwordApp>
               color: ink,
             ),
             headlineLarge: TextStyle(
-              fontSize: 32,
+              fontSize: 30,
               height: 1.35,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
               color: ink,
             ),
             headlineSmall: TextStyle(fontSize: 23, height: 1.4, color: ink),
@@ -209,7 +209,23 @@ class _AfterwordAppState extends ConsumerState<AfterwordApp>
           navigationBarTheme: NavigationBarThemeData(
             backgroundColor: background,
             indicatorColor: accent.withValues(alpha: .12),
-            height: 76,
+            height: 68,
+            elevation: 0,
+            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+              final active = states.contains(WidgetState.selected);
+              return TextStyle(
+                fontSize: 13,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                color: active ? accent : scheme.onSurfaceVariant,
+              );
+            }),
+            iconTheme: WidgetStateProperty.resolveWith(
+              (states) => IconThemeData(
+                color: states.contains(WidgetState.selected)
+                    ? accent
+                    : scheme.onSurfaceVariant,
+              ),
+            ),
           ),
         ),
         routerConfig: router,

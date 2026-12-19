@@ -79,7 +79,15 @@ class TodayScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              const Expanded(child: Eyebrow('AFTERWORD  /  日常的后记')),
+              Expanded(
+                child: Text(
+                  '${shortDate(now)}   星期${weekdays[now.weekday - 1]}',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: '偏好与外观',
                 onPressed: () => context.push('/settings'),
@@ -87,14 +95,9 @@ class TodayScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 28),
-          Text('${shortDate(now)}，星期${weekdays[now.weekday - 1]}'),
-          const SizedBox(height: 8),
-          Text(
-            '把时间留给\n想做的小事。',
-            style: Theme.of(context).textTheme.headlineLarge,
-          ),
-          const SizedBox(height: 32),
+          Text('今日安排', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 16),
+          const Divider(height: 1),
           AsyncContent(
             value: ref.watch(weekProvider(key)),
             retry: () => ref.invalidate(weekProvider),
@@ -111,23 +114,23 @@ class TodayScreen extends ConsumerWidget {
                 children: [
                   if (pending.isEmpty)
                     EmptyState(
-                      title: today.isEmpty ? '今晚，从一件事开始' : '今天到这里，也很好',
-                      body: today.isEmpty
-                          ? '读两页书，或出门走走。按自己的节奏安排。'
-                          : '已经留下的每一点，都在本周回顾里。',
+                      title: today.isEmpty ? '今天还没有安排' : '今日安排已结束',
+                      body: today.isEmpty ? '添加一件今天想做的事。' : '可以展开下方列表查看详情。',
                       action: FilledButton(
                         onPressed: () => createPlan(context, date: now),
                         child: const Text('安排一件事'),
                       ),
                     )
                   else ...[
-                    FocusCard(task: pending.first),
-                    const SectionTitle('接下来'),
-                    if (pending.length == 1)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 20),
-                        child: Text('留一点空白，也是一种安排。'),
-                      ),
+                    // 沿用周计划的排序，确保手动置顶后首项与计划页一致。
+                    FocusCard(
+                      key: ValueKey(pending.first.id),
+                      task: pending.first,
+                    ),
+                    const SizedBox(height: 24),
+                    const Divider(height: 1),
+                    if (pending.length > 1)
+                      SectionTitle('接下来 · ${pending.length - 1}'),
                     ...pending.skip(1).map((t) => TaskRow(task: t)),
                     Align(
                       alignment: Alignment.centerLeft,
@@ -141,38 +144,24 @@ class TodayScreen extends ConsumerWidget {
                   if (done.isNotEmpty)
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
-                      title: Text('已经留下的 · ${done.length}'),
+                      collapsedTextColor: Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                      title: Text('已完成与跳过 · ${done.length}'),
                       children: done.map((t) => TaskRow(task: t)).toList(),
                     ),
                 ],
               );
             },
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 16),
           const Divider(),
-          const SizedBox(height: 20),
-          InkWell(
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.headphones_outlined),
+            title: const Text('英语听读'),
+            trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/english'),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Row(
-                children: [
-                  Icon(Icons.headphones_outlined),
-                  SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Eyebrow('A LITTLE ENGLISH'),
-                        SizedBox(height: 6),
-                        Text('听一句 · 约 1 分钟'),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.arrow_forward, size: 20),
-                ],
-              ),
-            ),
           ),
         ],
       ),
@@ -184,26 +173,38 @@ class FocusCard extends ConsumerWidget {
   const FocusCard({super.key, required this.task});
   final PlanItem task;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Container(
-    padding: const EdgeInsets.all(24),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.primary.withValues(alpha: .055),
-      border: Border.all(color: Theme.of(context).dividerColor),
-      borderRadius: BorderRadius.circular(10),
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.only(top: 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: Eyebrow('此刻这一件  /  ${task.kind.label}')),
+            Expanded(
+              child: Text(
+                '先做这件 · ${task.kind.label}',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
             TaskMenu(task: task),
           ],
         ),
-        const SizedBox(height: 24),
-        Text(task.title, style: Theme.of(context).textTheme.headlineLarge),
-        const SizedBox(height: 12),
-        Text('${task.time ?? '按自己的节奏'}  ·  ${task.target} 分钟'),
+        Text(
+          task.title,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineLarge,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          [
+            if (task.time != null) task.time!,
+            if (task.target > 0) '${task.target} 分钟',
+          ].join('   ·   '),
+        ),
         if (task.kind == TaskKind.reading && task.book.isNotEmpty)
           FutureBuilder(
             future: ref.read(repositoryProvider).lastPage(task.book),
@@ -214,7 +215,7 @@ class FocusCard extends ConsumerWidget {
                     child: Text('上次读到第 ${data.data} 页'),
                   ),
           ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 20),
         FilledButton.icon(
           onPressed: () => openTask(context, ref, task),
           icon: Icon(kindIcon(task.kind), size: 20),
@@ -239,7 +240,10 @@ class TaskRow extends ConsumerWidget {
       border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
     ),
     child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 6),
+      contentPadding: EdgeInsets.zero,
+      textColor: task.pending
+          ? null
+          : Theme.of(context).colorScheme.onSurfaceVariant,
       leading: Icon(
         task.status == 'completed'
             ? Icons.check_circle_outline
